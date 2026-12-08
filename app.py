@@ -3,22 +3,11 @@ import streamlit as st
 from PIL import Image
 
 # ==============================================================================
-# FAVICON KUSTOM SVG (MATRIKS PIKSEL & STEGANOGRAFI)
+# KONFIGURASI HALAMAN
 # ==============================================================================
-FAVICON_SVG = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="4" y="4" width="56" height="56" rx="8" fill="#FFDE59" stroke="#000000" stroke-width="5"/>
-  <rect x="14" y="14" width="14" height="14" fill="#5CE1E6" stroke="#000000" stroke-width="3"/>
-  <rect x="36" y="14" width="14" height="14" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
-  <rect x="14" y="36" width="14" height="14" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
-  <rect x="36" y="36" width="14" height="14" fill="#FF914D" stroke="#000000" stroke-width="3"/>
-  <circle cx="43" cy="43" r="3" fill="#000000"/>
-</svg>
-"""
-
 st.set_page_config(
     page_title="Steganografi LSB",
-    page_icon=FAVICON_SVG,
+    page_icon="🔐",
     layout="centered"
 )
 
@@ -30,15 +19,15 @@ def terapkan_tema_neobrutalisme():
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap');
 
-    /* Sembunyikan Toolbar Atas, Dekorasi & Lencana/Profil Bawah */
-        [data-testid="stToolbar"],
-        [data-testid="stHeader"],
-        [data-testid="stDecoration"],
-        [data-testid="manage-app-button"],
-        [class*="viewerBadge"],
-        [class*="profileContainer"],
-        [class*="StatusWidget"],
-        #MainMenu,
+    /* Sembunyikan Toolbar Atas, Dekorasi & Lencana Bawah */
+    [data-testid="stToolbar"],
+    [data-testid="stHeader"],
+    [data-testid="stDecoration"],
+    [data-testid="manage-app-button"],
+    [class*="viewerBadge"],
+    [class*="profileContainer"],
+    [class*="StatusWidget"],
+    #MainMenu,
     footer {
         display: none !important;
         visibility: hidden !important;
@@ -139,7 +128,7 @@ def terapkan_tema_neobrutalisme():
         font-weight: 500 !important;
     }
 
-    /* HANYA Tombol Utama Browse Files di Dropzone (Tidak mengenai tombol hapus X) */
+    /* Tombol Utama Browse Files di Dropzone */
     [data-testid="stFileUploaderDropzone"] > button {
         background-color: #FFDE59 !important;
         color: #000000 !important;
@@ -169,7 +158,7 @@ def terapkan_tema_neobrutalisme():
         box-shadow: 4px 4px 0px #000000 !important;
     }
 
-    /* Kartu File yang Sudah Diunggah (Terang & Kontras) */
+    /* Kartu File yang Sudah Diunggah */
     [data-testid="stFileUploaderFile"] {
         background-color: #FFFDF5 !important;
         border: 2px solid #000000 !important;
@@ -184,7 +173,6 @@ def terapkan_tema_neobrutalisme():
         color: #000000 !important;
         font-weight: 600 !important;
     }
-    /* Tombol Hapus File (X) agar tetap rapi & kecil */
     [data-testid="stFileUploaderDeleteBtn"] button {
         background-color: #FF6B6B !important;
         color: #000000 !important;
@@ -273,7 +261,7 @@ def terapkan_tema_neobrutalisme():
 terapkan_tema_neobrutalisme()
 
 # ==============================================================================
-# LOGIKA INTI STEGANOGRAFI LSB
+# LOGIKA INTI STEGANOGRAFI LSB (HEMAT MEMORI RAM / BYTEARRAY)
 # ==============================================================================
 PENANDA_AKHIR = "#####"
 
@@ -292,24 +280,13 @@ def sisipkan_pesan(gambar_pil, pesan_rahasia):
     if panjang_biner > kapasitas_maksimal:
         raise ValueError(f"Pesan terlalu panjang! Maksimal {kapasitas_maksimal // 8} karakter.")
     
-    piksel = list(gambar.getdata())
-    piksel_baru = []
-    indeks_bit = 0
+    # Menggunakan bytearray agar super hemat RAM dan cepat di server cloud
+    data_piksel = bytearray(gambar.tobytes())
     
-    for r, g, b in piksel:
-        if indeks_bit < panjang_biner:
-            r = (r & ~1) | int(biner_pesan[indeks_bit])
-            indeks_bit += 1
-        if indeks_bit < panjang_biner:
-            g = (g & ~1) | int(biner_pesan[indeks_bit])
-            indeks_bit += 1
-        if indeks_bit < panjang_biner:
-            b = (b & ~1) | int(biner_pesan[indeks_bit])
-            indeks_bit += 1
-        piksel_baru.append((r, g, b))
+    for indeks_bit in range(panjang_biner):
+        data_piksel[indeks_bit] = (data_piksel[indeks_bit] & ~1) | int(biner_pesan[indeks_bit])
     
-    gambar_stego = Image.new('RGB', (lebar, tinggi))
-    gambar_stego.putdata(piksel_baru)
+    gambar_stego = Image.frombytes('RGB', (lebar, tinggi), bytes(data_piksel))
     
     buffer = io.BytesIO()
     gambar_stego.save(buffer, format="PNG")
@@ -318,20 +295,19 @@ def sisipkan_pesan(gambar_pil, pesan_rahasia):
 
 def ekstrak_pesan(gambar_pil):
     gambar = gambar_pil.convert('RGB')
-    piksel = list(gambar.getdata())
+    data_piksel = gambar.tobytes()
     
-    kumpulan_bit = ""
+    kumpulan_bit = []
     pesan_hasil = ""
     
-    for r, g, b in piksel:
-        for warna in (r, g, b):
-            kumpulan_bit += str(warna & 1)
-            if len(kumpulan_bit) == 8:
-                karakter = chr(int(kumpulan_bit, 2))
-                pesan_hasil += karakter
-                kumpulan_bit = ""
-                if pesan_hasil.endswith(PENANDA_AKHIR):
-                    return pesan_hasil[:-len(PENANDA_AKHIR)]
+    for nilai_warna in data_piksel:
+        kumpulan_bit.append(str(nilai_warna & 1))
+        if len(kumpulan_bit) == 8:
+            karakter = chr(int(''.join(kumpulan_bit), 2))
+            pesan_hasil += karakter
+            kumpulan_bit.clear()
+            if pesan_hasil.endswith(PENANDA_AKHIR):
+                return pesan_hasil[:-len(PENANDA_AKHIR)]
     return ""
 
 # ==============================================================================
@@ -361,14 +337,14 @@ with tab_encode:
         
         col1, col2 = st.columns([1, 1.3])
         with col1:
-            st.image(img_asli, caption="Pratinjau Gambar", use_container_width=True)
+            st.image(img_asli, caption="Pratinjau Gambar", width="stretch")
         with col2:
             st.markdown(f"""
             <div class="nb-box">
                 <strong>Detail Citra Digital:</strong><br><br>
-                • Nama File: <code>{file_asli.name}</code><br>
-                • Resolusi: <b>{lebar} x {tinggi} px</b><br>
-                • Kapasitas Maksimal: <b>{maks_karakter:,} karakter</b>
+- Nama File: <code>{file_asli.name}</code><br>
+- Resolusi: <b>{lebar} x {tinggi} px</b><br>
+- Kapasitas Maksimal: <b>{maks_karakter:,} karakter</b>
             </div>
             """, unsafe_allow_html=True)
             
